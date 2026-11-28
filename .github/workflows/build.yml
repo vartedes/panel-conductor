@@ -23,6 +23,18 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      - name: Firma fija (si está configurada)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/panel.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/panel.jks" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=panel" >> "$GITHUB_ENV"
+          fi
+
       - name: Build debug APK
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk

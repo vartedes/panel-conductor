@@ -6,13 +6,17 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import com.vartedes.panelconductor.core.App
+import com.vartedes.panelconductor.core.Node
+import com.vartedes.panelconductor.core.Parsers
+import com.vartedes.panelconductor.core.Snap
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
 
 /**
- * Grabadora: cuando una de las apps marcadas está en pantalla, guarda el texto visible
- * (con id de vista y posición) para estudiar cómo muestra valores, km y saldos.
+ * Lector: cuando Uber, Picap o InDriver están en pantalla, lee el texto visible
+ * (incluidas las ventanas flotantes, como la solicitud de viaje) y saca los valores.
  * Solo lee. No hace clic ni escribe en ninguna app.
  */
 class RecorderService : AccessibilityService() {
@@ -20,83 +24,77 @@ class RecorderService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private val io = Executors.newSingleThreadExecutor()
     private var pending: String? = null
-    private var lastClass = HashMap<String, String>()
-    private var lastHash = HashMap<String, Int>()
-    private var watched: Set<String> = emptySet()
-    private var watchedAt = 0L
+    private val lastHash = HashMap<String, Int>()
+    private var extra: Set<String> = emptySet()
+    private var extraAt = 0L
+    private val known = App.values().map { it.pkg }.toSet()
 
     private val capture = Runnable { pending?.let { snapshot(it) }; pending = null }
+
+    override fun onServiceConnected() { super.onServiceConnected(); Hub.notifyUi() }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         e ?: return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
         val now = System.currentTimeMillis()
-        if (now - watchedAt > 5000) { watched = Store.packages(this); watchedAt = now }
-        if (pkg !in watched || !Store.isRecording(this)) return
-        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            e.className?.toString()?.let { lastClass[pkg] = it }
-        }
-        // esperar a que la pantalla se quede quieta antes de leerla
+        if (now - extraAt > 5000) { extra = if (Store.isRecording(this)) Store.packages(this) else emptySet(); extraAt = now }
+        if (App.of(pkg) == null && pkg !in extra) return
         pending = pkg
         main.removeCallbacks(capture)
-        main.postDelayed(capture, 700)
+        main.postDelayed(capture, 600)
     }
 
     private fun snapshot(pkg: String) {
-        val root = try { rootInActiveWindow } catch (t: Throwable) { null } ?: return
-        if (root.packageName?.toString() != pkg) return
-        val nodes = JSONArray()
+        val roots = ArrayList<AccessibilityNodeInfo>()
+        try { windows?.forEach { w -> w.root?.let { r -> if (r.packageName?.toString() == pkg) roots += r } } } catch (_: Throwable) {}
+        if (roots.isEmpty()) try { rootInActiveWindow?.let { if (it.packageName?.toString() == pkg) roots += it } } catch (_: Throwable) {}
+        if (roots.isEmpty()) return
+
+        val nodes = ArrayList<Node>()
+        val raw = JSONArray()
         val sb = StringBuilder()
-        walk(root, 0, nodes, sb)
-        if (nodes.length() == 0) {
-            // la app no deja leer nada: lo anotamos una vez para saberlo
-            if (lastHash[pkg] != -1) {
-                lastHash[pkg] = -1
-                val o = JSONObject().put("t", System.currentTimeMillis()).put("pkg", pkg)
-                    .put("screen", lastClass[pkg] ?: "").put("empty", true)
-                write(o.toString())
-            }
-            return
-        }
+        for (r in roots) walk(r, 0, nodes, raw, sb)
+        if (nodes.isEmpty()) return
         val h = sb.toString().hashCode()
         if (lastHash[pkg] == h) return
         lastHash[pkg] = h
-        val o = JSONObject()
-            .put("t", System.currentTimeMillis())
-            .put("pkg", pkg)
-            .put("screen", lastClass[pkg] ?: "")
-            .put("nodes", nodes)
-        write(o.toString())
+        val t = System.currentTimeMillis()
+
+        // 1. sacar ganancias, saldos y viajes
+        Parsers.forPkg(pkg)?.let { p ->
+            val readings = try { p.parse(Snap(t, pkg, nodes)) } catch (_: Throwable) { emptyList() }
+            if (readings.isNotEmpty()) Hub.edit(this) { l -> var ch = false; readings.forEach { if (l.apply(it, t)) ch = true }; ch }
+        }
+        // 2. modo diagnóstico: guardar la pantalla para mejorar el lector
+        if (Store.isRecording(this) && pkg in Store.packages(this)) {
+            val line = JSONObject().put("t", t).put("pkg", pkg).put("nodes", raw).toString()
+            val ctx = applicationContext
+            io.execute { try { Store.append(ctx, line) } catch (_: Throwable) {} }
+        }
     }
 
-    private fun write(line: String) {
-        val ctx = applicationContext
-        io.execute { try { Store.append(ctx, line) } catch (_: Throwable) {} }
-    }
-
-    private fun walk(n: AccessibilityNodeInfo?, depth: Int, out: JSONArray, sb: StringBuilder) {
+    private fun walk(n: AccessibilityNodeInfo?, depth: Int, out: ArrayList<Node>, raw: JSONArray, sb: StringBuilder) {
         n ?: return
-        if (depth > 40 || out.length() > 400) return
-        // nunca guardar lo que se escribe (chat, contraseñas)
+        if (depth > 45 || out.size > 600) return
         val skip = n.isPassword || n.isEditable
         val txt = if (skip) "" else Redact.clean(n.text?.toString())
         val desc = if (skip) "" else Redact.clean(n.contentDescription?.toString())
         if (txt.isNotEmpty() || desc.isNotEmpty()) {
+            val id = n.viewIdResourceName?.substringAfter(":id/") ?: ""
+            out += Node(id, txt, desc)
             val r = Rect(); n.getBoundsInScreen(r)
             val o = JSONObject()
             if (txt.isNotEmpty()) o.put("x", txt)
             if (desc.isNotEmpty()) o.put("d", desc)
-            n.viewIdResourceName?.let { o.put("id", it.substringAfter(":id/")) }
-            n.className?.let { o.put("c", it.toString().substringAfterLast('.')) }
+            if (id.isNotEmpty()) o.put("id", id)
             o.put("b", "${r.left},${r.top},${r.right},${r.bottom}")
-            o.put("z", depth)
-            out.put(o)
+            raw.put(o)
             sb.append(txt).append('|').append(desc).append(';')
         }
         for (i in 0 until n.childCount) {
             val c = try { n.getChild(i) } catch (t: Throwable) { null }
-            walk(c, depth + 1, out, sb)
+            walk(c, depth + 1, out, raw, sb)
         }
     }
 
@@ -106,6 +104,7 @@ class RecorderService : AccessibilityService() {
         main.removeCallbacks(capture)
         io.shutdown()
         super.onDestroy()
+        Hub.notifyUi()
     }
 }
 

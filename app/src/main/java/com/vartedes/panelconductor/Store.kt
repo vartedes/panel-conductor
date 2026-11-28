@@ -15,6 +15,7 @@ object Store {
 
     fun file(ctx: Context) = File(ctx.filesDir, "grabacion.jsonl")
 
+
     fun packages(ctx: Context): Set<String> =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(KEY_PKGS, null) ?: emptySet()
 
@@ -26,7 +27,7 @@ object Store {
     }
 
     fun isRecording(ctx: Context): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, true)
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ON, false)
 
     fun setRecording(ctx: Context, on: Boolean) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_ON, on).apply()

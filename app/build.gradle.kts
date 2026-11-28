@@ -11,8 +11,26 @@ android {
         applicationId = "com.vartedes.panelconductor"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1-grabadora"
+        versionCode = 2
+        versionName = "0.2"
+    }
+
+    signingConfigs {
+        create("fija") {
+            val ks = System.getenv("KEYSTORE_FILE")
+            if (ks != null && file(ks).exists()) {
+                storeFile = file(ks)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            if (System.getenv("KEYSTORE_FILE") != null) signingConfig = signingConfigs.getByName("fija")
+        }
     }
 
     buildFeatures {
