@@ -648,7 +648,7 @@ class MainActivity : Activity() {
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val all = pm.queryIntentActivities(i, PackageManager.MATCH_ALL)
             .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
-            .filter { it.second != packageName }
+            .filter { it.second != packageName && com.vartedes.panelconductor.core.App.of(it.second) != null }
             .distinctBy { it.second }
         val (top, rest) = all.partition { it.second in chosen || isHint(it) }
         return top.sortedBy { it.first.lowercase() } + rest.sortedBy { it.first.lowercase() }

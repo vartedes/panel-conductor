@@ -25,8 +25,6 @@ class RecorderService : AccessibilityService() {
     private val io = Executors.newSingleThreadExecutor()
     private var pending: String? = null
     private val lastHash = HashMap<String, Int>()
-    private var extra: Set<String> = emptySet()
-    private var extraAt = 0L
     private val known = App.values().map { it.pkg }.toSet()
 
     private val capture = Runnable { pending?.let { snapshot(it) }; pending = null }
@@ -37,9 +35,8 @@ class RecorderService : AccessibilityService() {
         e ?: return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
-        val now = System.currentTimeMillis()
-        if (now - extraAt > 5000) { extra = if (Store.isRecording(this)) Store.packages(this) else emptySet(); extraAt = now }
-        if (App.of(pkg) == null && pkg !in extra) return
+        // solo Uber, Picap e InDriver (el sistema tampoco le entrega otras apps)
+        if (App.of(pkg) == null) return
         pending = pkg
         main.removeCallbacks(capture)
         main.postDelayed(capture, 600)
@@ -67,7 +64,7 @@ class RecorderService : AccessibilityService() {
             if (readings.isNotEmpty()) Hub.edit(this) { l -> var ch = false; readings.forEach { if (l.apply(it, t)) ch = true }; ch }
         }
         // 2. modo diagnóstico: guardar la pantalla para mejorar el lector
-        if (Store.isRecording(this) && pkg in Store.packages(this)) {
+        if (Store.isRecording(this)) {
             val line = JSONObject().put("t", t).put("pkg", pkg).put("nodes", raw).toString()
             val ctx = applicationContext
             io.execute { try { Store.append(ctx, line) } catch (_: Throwable) {} }

@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Solo puede ver Uber Driver, Picap e InDriver. El sistema no le entrega nada de ninguna otra app. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:packageNames="com.ubercab.driver,co.picap.passenger,sinet.startup.inDriver"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
+    android:isAccessibilityTool="false"
     android:notificationTimeout="300"
     android:description="@string/a11y_desc" />

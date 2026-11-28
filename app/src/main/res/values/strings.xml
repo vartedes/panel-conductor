@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="a11y_desc">Lee el texto que muestran Uber, Picap e InDriver (valores, km, saldos) para armar tu resumen de ganancias. Solo lee las apps que tú marques, no toca ni acepta nada, y todo se guarda en tu celular.</string>
+    <string name="a11y_desc">Solo lee Uber Driver, Picap e InDriver para armar tu resumen de ganancias. No puede ver ninguna otra app, no toca ni acepta nada y todo se queda en tu celular.</string>
 </resources>
