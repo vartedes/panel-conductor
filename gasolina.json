@@ -1,0 +1,14 @@
+{
+  "mes": "noviembre 2026",
+  "vigente_desde": "2026-11-01",
+  "fuente": "CREG, Circular 371 de 2026 (precios de referencia de MinEnergía)",
+  "unidad": "pesos por galón de gasolina motor corriente",
+  "ciudades": {
+    "Bogotá": 16331,
+    "Medellín": 16251,
+    "Cali": 16339,
+    "Barranquilla": 15964,
+    "Cartagena": 15921,
+    "Montería": 16171
+  }
+}
